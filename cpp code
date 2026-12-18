@@ -1,0 +1,96 @@
+ #include <SPI.h>
+#include <MFRC522.h>
+#include <SoftwareSerial.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// RFID
+#define RFID_SS 10
+#define RFID_RST 9
+
+// Buzzer
+#define BUZZER 8
+
+// Bluetooth
+SoftwareSerial BT(2, 3); // RX, TX
+
+// LCD
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+MFRC522 rfid(RFID_SS, RFID_RST);
+
+// Student UID mapping
+String getStudentName(String uid) {
+  if (uid == "7AE14801") return "Nehers";
+  if (uid == "6E7EB405") return "Utkarsh";
+  return "Unknown";
+}
+
+void showMessage(String line1, String line2) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print(line1);
+  lcd.setCursor(0, 1);
+  lcd.print(line2);
+}
+
+void setup() {
+  Serial.begin(9600);
+  BT.begin(9600);
+
+  SPI.begin();
+  rfid.PCD_Init();
+
+  pinMode(BUZZER, OUTPUT);
+
+  lcd.init();
+  lcd.backlight();
+
+  showMessage("SMART ATTENDANCE", "Scan Your Card");
+
+  Serial.println("SMART ATTENDANCE SYSTEM");
+  Serial.println("Scan your card...");
+}
+
+void loop() {
+  if (!rfid.PICC_IsNewCardPresent()) return;
+  if (!rfid.PICC_ReadCardSerial()) return;
+
+  String uid = "";
+
+  for (byte i = 0; i < rfid.uid.size; i++) {
+    if (rfid.uid.uidByte[i] < 0x10) uid += "0";
+    uid += String(rfid.uid.uidByte[i], HEX);
+  }
+
+  uid.toUpperCase();
+
+  String name = getStudentName(uid);
+
+  if (name != "Unknown") {
+    tone(BUZZER, 1500, 200);
+
+    showMessage("Name: " + name, "Attendance: OK");
+
+    // Send UID and status through Bluetooth
+    BT.print(uid);
+    BT.println(",Present");
+
+    Serial.println("ATTENDANCE SENT:");
+    Serial.println(uid + ",Present");
+  }
+  else {
+    tone(BUZZER, 400, 500);
+
+    showMessage("Unknown Card!", "Access Denied");
+
+    Serial.println("Unknown card!");
+  }
+
+  delay(2000);
+
+  showMessage("SMART ATTENDANCE", "Scan Your Card");
+
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+}
